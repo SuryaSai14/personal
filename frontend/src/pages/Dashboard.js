@@ -1,12 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import Layout from '../components/Layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { TrendingUp, TrendingDown, Wallet, PiggyBank, Plus } from 'lucide-react';
-import { LineChart, Line, PieChart, Pie, Cell, ResponsiveContainer, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend } from 'recharts';
 import { toast } from 'sonner';
+import { startOfDay, startOfWeek, startOfMonth, subDays, subWeeks, subMonths } from 'date-fns';
 
 const API_URL = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -17,8 +19,9 @@ const Dashboard = () => {
   const [income, setIncome] = useState([]);
   const [loading, setLoading] = useState(true);
   const [seedLoading, setSeedLoading] = useState(false);
+  const [timeFilter, setTimeFilter] = useState('today');
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [analyticsRes, expensesRes, incomeRes] = await Promise.all([
         axios.get(`${API_URL}/analytics/dashboard`),
@@ -35,20 +38,27 @@ const Dashboard = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchData();
 
-    const handleUpdate = () => fetchData();
+    // Real-time updates
+    const handleUpdate = () => {
+      fetchData();
+      toast.success('Dashboard updated with latest data!');
+    };
+    
     window.addEventListener('expense_updated', handleUpdate);
     window.addEventListener('income_updated', handleUpdate);
+    window.addEventListener('budget_updated', handleUpdate);
 
     return () => {
       window.removeEventListener('expense_updated', handleUpdate);
       window.removeEventListener('income_updated', handleUpdate);
+      window.removeEventListener('budget_updated', handleUpdate);
     };
-  }, []);
+  }, [fetchData]);
 
   const handleSeedData = async () => {
     setSeedLoading(true);
@@ -64,6 +74,48 @@ const Dashboard = () => {
     }
   };
 
+  const getFilteredData = () => {
+    let startDate;
+    const now = new Date();
+
+    switch (timeFilter) {
+      case 'today':
+        startDate = startOfDay(now);
+        break;
+      case 'week':
+        startDate = startOfWeek(now);
+        break;
+      case 'month':
+        startDate = startOfMonth(now);
+        break;
+      case 'all':
+        startDate = new Date(0);
+        break;
+      default:
+        startDate = startOfDay(now);
+    }
+
+    const filteredExpenses = expenses.filter(exp => new Date(exp.date) >= startDate);
+    const filteredIncome = income.filter(inc => new Date(inc.date) >= startDate);
+
+    const totalIncome = filteredIncome.reduce((sum, inc) => sum + inc.amount, 0);
+    const totalExpenses = filteredExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+
+    const categoryBreakdown = {};
+    filteredExpenses.forEach(exp => {
+      categoryBreakdown[exp.category] = (categoryBreakdown[exp.category] || 0) + exp.amount;
+    });
+
+    return {
+      totalIncome,
+      totalExpenses,
+      netSavings: totalIncome - totalExpenses,
+      expenseCount: filteredExpenses.length,
+      categoryBreakdown,
+      recentExpenses: filteredExpenses.slice(0, 5)
+    };
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -75,17 +127,13 @@ const Dashboard = () => {
   }
 
   const hasData = expenses.length > 0;
+  const filteredData = getFilteredData();
 
-  const categoryData = analytics?.category_breakdown
-    ? Object.entries(analytics.category_breakdown).map(([name, value]) => ({
-        name,
-        value: Math.round(value)
-      }))
-    : [];
+  const categoryData = Object.entries(filteredData.categoryBreakdown)
+    .map(([name, value]) => ({ name, value: Math.round(value) }))
+    .sort((a, b) => b.value - a.value);
 
   const COLORS = ['#10b981', '#f59e0b', '#3b82f6', '#8b5cf6', '#ef4444', '#06b6d4'];
-
-  const recentExpenses = expenses.slice(0, 5);
 
   const formatCurrency = (amount) => {
     return new Intl.NumberFormat('en-IN', {
@@ -99,19 +147,32 @@ const Dashboard = () => {
     <Layout>
       <div className="p-6 space-y-6" data-testid="dashboard-page">
         {/* Header */}
-        <div className="flex justify-between items-center">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-gray-600 mt-1">Welcome back! Here's your financial overview</p>
           </div>
-          <Button
-            onClick={() => navigate('/add-expense')}
-            className="bg-blue-600 hover:bg-blue-700 text-white"
-            data-testid="add-expense-button"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Add Expense
-          </Button>
+          <div className="flex gap-3">
+            <Select value={timeFilter} onValueChange={setTimeFilter}>
+              <SelectTrigger className="w-40" data-testid="time-filter">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="week">This Week</SelectItem>
+                <SelectItem value="month">This Month</SelectItem>
+                <SelectItem value="all">All Time</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              onClick={() => navigate('/add-expense')}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+              data-testid="add-expense-button"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Add Expense
+            </Button>
+          </div>
         </div>
 
         {/* Empty State */}
@@ -134,14 +195,14 @@ const Dashboard = () => {
         )}
 
         {/* Stats Cards */}
-        {hasData && analytics && (
+        {hasData && (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               <Card className="p-6 bg-gradient-to-br from-green-50 to-emerald-50 border-green-200" data-testid="income-card">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-gray-600 mb-1">Total Income</p>
-                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(analytics.total_income)}</p>
+                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(filteredData.totalIncome)}</p>
                   </div>
                   <div className="w-12 h-12 bg-green-500 rounded-xl flex items-center justify-center">
                     <TrendingUp className="w-6 h-6 text-white" />
@@ -153,7 +214,7 @@ const Dashboard = () => {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-gray-600 mb-1">Total Expenses</p>
-                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(analytics.total_expenses)}</p>
+                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(filteredData.totalExpenses)}</p>
                   </div>
                   <div className="w-12 h-12 bg-red-500 rounded-xl flex items-center justify-center">
                     <TrendingDown className="w-6 h-6 text-white" />
@@ -165,7 +226,7 @@ const Dashboard = () => {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-gray-600 mb-1">Net Savings</p>
-                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(analytics.net_savings)}</p>
+                    <p className="text-2xl font-bold text-gray-900">{formatCurrency(filteredData.netSavings)}</p>
                   </div>
                   <div className="w-12 h-12 bg-blue-500 rounded-xl flex items-center justify-center">
                     <PiggyBank className="w-6 h-6 text-white" />
@@ -177,7 +238,7 @@ const Dashboard = () => {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-gray-600 mb-1">Transactions</p>
-                    <p className="text-2xl font-bold text-gray-900">{analytics.expense_count}</p>
+                    <p className="text-2xl font-bold text-gray-900">{filteredData.expenseCount}</p>
                   </div>
                   <div className="w-12 h-12 bg-purple-500 rounded-xl flex items-center justify-center">
                     <Wallet className="w-6 h-6 text-white" />
@@ -213,7 +274,7 @@ const Dashboard = () => {
                   </ResponsiveContainer>
                 ) : (
                   <div className="h-64 flex items-center justify-center text-gray-500">
-                    No category data available
+                    No category data available for selected period
                   </div>
                 )}
               </Card>
@@ -227,7 +288,7 @@ const Dashboard = () => {
                   </Button>
                 </div>
                 <div className="space-y-3">
-                  {recentExpenses.map((expense) => (
+                  {filteredData.recentExpenses.map((expense) => (
                     <div key={expense.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg" data-testid={`expense-item-${expense.id}`}>
                       <div className="flex-1">
                         <p className="font-medium text-gray-900">{expense.title}</p>
@@ -236,8 +297,8 @@ const Dashboard = () => {
                       <p className="font-semibold text-gray-900">{formatCurrency(expense.amount)}</p>
                     </div>
                   ))}
-                  {recentExpenses.length === 0 && (
-                    <div className="text-center py-8 text-gray-500">No expenses yet</div>
+                  {filteredData.recentExpenses.length === 0 && (
+                    <div className="text-center py-8 text-gray-500">No expenses for selected period</div>
                   )}
                 </div>
               </Card>
