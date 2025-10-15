@@ -1,0 +1,73 @@
+{
+  "total_tests": 13,
+  "passed_tests": 12,
+  "failed_tests": 1,
+  "success_rate": 92.3076923076923,
+  "test_results": [
+    {
+      "test": "User Login",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get Current User",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get Categories",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Create Category",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Create Expense",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get Expenses",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Update Expense",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Delete Expense",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Create Income",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Get Income",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Create Budget",
+      "success": false,
+      "details": "{'detail': 'Budget already exists for this category and month'}"
+    },
+    {
+      "test": "Get Dashboard Analytics",
+      "success": true,
+      "details": ""
+    },
+    {
+      "test": "Seed Data",
+      "success": true,
+      "details": "Data seeded or already exists"
+    }
+  ]
+}
